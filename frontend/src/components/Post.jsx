@@ -1,0 +1,4 @@
+import PropTypes from 'prop-types'
+function formatDate(value) { if (!value) return null; const date=new Date(value); return Number.isNaN(date.getTime())?null:date.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) }
+export function Post({title,contents,author,createdAt}) { const date=formatDate(createdAt); const name=author||'Anonymous'; return <article className="post-card"><h3>{title}</h3><p className="post-body">{contents||'No content was added to this post.'}</p><footer className="post-meta"><span className="post-avatar" aria-hidden="true">{name.charAt(0).toUpperCase()}</span><span className="post-byline"><strong>{name}</strong>{date&&<time dateTime={new Date(createdAt).toISOString()}>{date}</time>}</span></footer></article> }
+Post.propTypes={title:PropTypes.string.isRequired,contents:PropTypes.string,author:PropTypes.string,createdAt:PropTypes.string}
