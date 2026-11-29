@@ -5,36 +5,40 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - id: gcp-auth
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          token_format: access_token
+
       - uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: asia-south1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp-auth.outputs.access_token }}
 
-      # Build and publish the API first, because its Cloud Run URL is used
-      # while compiling the frontend.
       - uses: docker/build-push-action@v6
         with:
           context: ./backend
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-blog-backend:latest
-
-      - uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          tags: asia-south1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/inknest-images/my-blog-backend:latest
 
       - id: deploy-backend
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@v3
         with:
           service: my-blog-backend
           region: ${{ secrets.GCP_REGION }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
-          image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/my-blog-backend:latest
+          image: asia-south1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/inknest-images/my-blog-backend:latest
           flags: --allow-unauthenticated --set-env-vars=DATABASE_URL=${{ secrets.MONGODB_ATLAS_URI }}
 
       - uses: docker/build-push-action@v6
@@ -42,13 +46,13 @@ jobs:
           context: ./frontend
           build-args: VITE_BACKEND_URL=${{ steps.deploy-backend.outputs.url }}/api/v1
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-blog-frontend:latest
+          tags: asia-south1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/inknest-images/my-blog-frontend:latest
 
       - id: deploy-frontend
-        uses: google-github-actions/deploy-cloudrun@v2
+        uses: google-github-actions/deploy-cloudrun@v3
         with:
           service: my-blog-frontend
           region: ${{ secrets.GCP_REGION }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
-          image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/my-blog-frontend:latest
+          image: asia-south1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/inknest-images/my-blog-frontend:latest
           flags: --allow-unauthenticated
