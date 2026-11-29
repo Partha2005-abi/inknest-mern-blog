@@ -10,34 +10,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Build and publish the API first, because its Cloud Run URL is used
+      # while compiling the frontend.
       - uses: docker/build-push-action@v6
         with:
           context: ./backend
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-blog-backend:latest
-      - uses: docker/build-push-action@v6
-        with:
-          context: ./frontend
-          build-args: VITE_BACKEND_URL=${{ secrets.BACKEND_URL }}/api/v1
-          push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-blog-frontend:latest
+
       - uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
-      - uses: google-github-actions/deploy-cloudrun@v2
+
+      - id: deploy-backend
+        uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: my-blog-backend
           region: ${{ secrets.GCP_REGION }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
           image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/my-blog-backend:latest
-          flags: --set-env-vars=DATABASE_URL=${{ secrets.MONGODB_ATLAS_URI }}
-      - uses: google-github-actions/deploy-cloudrun@v2
+          flags: --allow-unauthenticated --set-env-vars=DATABASE_URL=${{ secrets.MONGODB_ATLAS_URI }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          build-args: VITE_BACKEND_URL=${{ steps.deploy-backend.outputs.url }}/api/v1
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-blog-frontend:latest
+
+      - id: deploy-frontend
+        uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: my-blog-frontend
           region: ${{ secrets.GCP_REGION }}
           project_id: ${{ secrets.GCP_PROJECT_ID }}
           image: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/my-blog-frontend:latest
+          flags: --allow-unauthenticated
